@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3
+
+- Support DSH 0.2.2-rc.1 through 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.1 with the same settings and route identifiers.
+- Use DSH's owner-only Fetch routes on both generations of Connection. Retain the legacy request check where provided.
+- Check native compaction, tool pairing and projection capabilities before installing a request hook. Keep settings read-only when the native editor is unavailable.
+- Add a local version matrix covering native session restoration, settings, request handling, version checks and Web slot declarations.
+
 ## 0.5.2
 
 - Fix a settings-save/unload wait cycle: requests waiting for a native configuration edit can settle when canceled or disposed, and deferred callbacks reject before writing stale changes.

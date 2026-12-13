@@ -8,6 +8,12 @@ GitHub displays the Mermaid diagrams below directly. To use the interactive diag
 
 插件由设置页面和请求前检查两部分组成。页面保存每个渠道的策略；Host 在下一次模型请求前检查计数。配置持久化、会话历史和摘要执行均由 DSH 原生服务负责。
 
+## Runtime compatibility / 版本兼容
+
+DSH admits only owner requests to the exact settings route. Older Connection versions expose an additional `requestRejection` check. Newer versions handle admission in WebServer. Enabled rules require the native `compactRegion` method, tool-pairing helpers and a projection handle with `stateOf(session)` before the plugin installs its request hook.
+
+设置接口沿用 DSH 的所有者权限检查。旧版 Connection 提供额外的 `requestRejection` 检查，新版由 WebServer 统一处理准入。开启规则时，插件会先确认原生压缩、工具配对和会话投影接口可用，再注册请求前检查。各版本的会话创建和配置补丁差异由隔离测试环境处理。
+
 ## Components / 组成
 
 ```mermaid

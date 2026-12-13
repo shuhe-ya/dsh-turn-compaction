@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { toolPairingBalancedBefore, toolPairingBalancedAfter } from '@deepseek-ai/dsh-compaction';
+import * as pairing from '@deepseek-ai/dsh-compaction';
 import { Config } from './config.js';
 import { resolveRules } from './policy.js';
 import { counterDefinition } from './counter.js';
@@ -15,7 +15,18 @@ export async function apply(ctx, config = {}) {
   const rules = resolveRules(config);
   // The safe default has no event hook, projection drive, history read or model call.
   if (!rules.some(rule => rule.enabled)) return;
+  const { toolPairingBalancedBefore, toolPairingBalancedAfter } = pairing;
+  if (typeof ctx.compaction?.compactRegion !== 'function' ||
+      typeof toolPairingBalancedBefore !== 'function' || typeof toolPairingBalancedAfter !== 'function') {
+    throw new Error('turn-compaction requires DSH compactRegion and tool-pairing helpers');
+  }
+  if (typeof ctx.sessionProjections?.register !== 'function') {
+    throw new Error('turn-compaction requires DSH sessionProjections.register');
+  }
   const projection = await ctx.sessionProjections.register(counterDefinition(z));
+  if (typeof projection?.stateOf !== 'function') {
+    throw new Error('turn-compaction requires a DSH projection handle with stateOf(session)');
+  }
   const readState = session => projection.stateOf(session);
   const coordinator = new CompactionCoordinator({
     service: ctx.compaction,

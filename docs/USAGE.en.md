@@ -1,6 +1,6 @@
 # Turn-based compaction
 
-Version 0.5.2 for DSH 0.2.2-rc.5.
+Plugin 0.5.3 supports DSH `0.2.2-rc.1` through `0.2.2-rc.5`, `0.2.3-alpha.4` and `0.3.0-rc.1`. Use a Node.js version supported by your DSH release. Upgrading preserves existing rules and routes.
 
 1. Open **Turn-based compaction** in the left navigation.
 2. Enabled routes are visible. Expand Other routes to see the rest, or Choose routes to enable when none are on.

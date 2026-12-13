@@ -171,6 +171,14 @@ async function readPayload(request, readers) {
 export function apply(ctx) {
   let closed = false;
   const connection = ctx.connection;
+  const legacyCheck = typeof connection?.requestRejection === 'function';
+  if (typeof connection?.fetch?.register !== 'function' || (!legacyCheck &&
+      (typeof connection.admit !== 'function' || typeof connection.createSharedFetchHandler !== 'function'))) {
+    throw new Error('turn-compaction-settings requires DSH owner-only Connection Fetch routes');
+  }
+  if (typeof ctx.llm?.listConfigurableProviders !== 'function' || typeof ctx.llm.listProviders !== 'function') {
+    throw new Error('turn-compaction-settings requires the DSH model provider directory');
+  }
   const pending = new Set();
   const readers = new Set();
   const queuedEdits = new Set();
@@ -215,7 +223,8 @@ export function apply(ctx) {
   }
 
   function state() {
-    const editor = ctx.get('configEditor');
+    const service = ctx.get('configEditor');
+    const editor = typeof service?.entries === 'function' && typeof service.edit === 'function' ? service : undefined;
     const entries = editor?.entries() ?? [...(ctx.get('loader')?.entries() ?? [])];
     return { editor, entry: selected(entries) };
   }
@@ -238,10 +247,13 @@ export function apply(ctx) {
   async function handle(request) {
     try {
       if (closed || request.signal.aborted) throw unavailable();
-      // Public Connection API repeats the carrier's checks without accessing
-      // credentials. request.url is dsh.internal, so Origin checks belong here.
-      const rejected = connection.requestRejection(request);
-      if (rejected !== undefined) return json({ code: 'request-rejected', message: '请求未通过身份或同源校验。' }, rejected);
+      // Connection dispatches exact Fetch routes only after admitting an owner.
+      // Older versions also expose requestRejection. On newer DSH the WebServer
+      // owns admission and the handler must not authenticate the same request again.
+      if (legacyCheck) {
+        const rejected = connection.requestRejection(request);
+        if (rejected !== undefined) return json({ code: 'request-rejected', message: '请求未通过身份或同源校验。' }, rejected);
+      }
       if (request.method === 'GET') return json(snapshot());
       if (request.method !== 'POST') throw bad('仅支持 GET 和 POST。');
       const payload = await readPayload(request, readers);

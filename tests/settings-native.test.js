@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
+import { entryParser } from './native-fixtures.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as settings from '../src/settings.js';
 import { createChannelStore } from '../src/channel-store.js';
@@ -20,8 +20,6 @@ async function fixture(t, { onApply, hmr, initialRules = [], providers = [{ id: 
     import('@deepseek-ai/dsh-config-editor'), import('@deepseek-ai/dsh-app-boot'),
     import('@deepseek-ai/cordis-plugin-include'),
   ]);
-  const hostRequire = createRequire(path.join(process.env.DSH_INSTALL_DIR, 'package.json'));
-  const yaml = hostRequire('js-yaml');
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'turn-compaction-settings-native-'));
   const profileDir = path.join(directory, 'profile');
   const homeDir = path.join(directory, 'home');
@@ -55,7 +53,7 @@ async function fixture(t, { onApply, hmr, initialRules = [], providers = [{ id: 
     name: 'isolated-settings-test', dir: profileDir, patchPath,
     installAnchor: path.join(process.env.DSH_INSTALL_DIR, 'package.json'),
     cwd: directory, home: homeDir, startedBundles: ['@local/settings-native-fixture'],
-    overlays: [], telemetryDisabledEnv: undefined,
+    overlays: [], overlayPaths: [], telemetryDisabledEnv: undefined,
   };
   root.provide('profileContext', profileContext);
   let route;
@@ -103,9 +101,54 @@ async function fixture(t, { onApply, hmr, initialRules = [], providers = [{ id: 
   };
   return { root, fetch, entry, other, lifecycle, patchPath, profileDir, settingsFiber,
     get registered() { return route !== undefined; },
-    parse: text => yaml.load(text, { schema: include.entryListSchema }),
+    parse: entryParser(include),
   };
 }
+
+test('原生 Connection、模型目录、Settings 和 ConfigEditor 联合验证渠道权限、读写及卸载', nativeOptions, async t => {
+  const [connection, { LlmRuntime }, { SettingsForms }] = await Promise.all([
+    import('@deepseek-ai/dsh-client-connection'), import('@deepseek-ai/dsh-llm'), import('@deepseek-ai/dsh-settings'),
+  ]);
+  const f = await fixture(t);
+  const ctx = f.root.isolate('connection').isolate('llm').isolate('settings');
+  const mount = async plugin => { const fiber = ctx.plugin(plugin); await fiber.await(); return fiber; };
+  // An isolated, in-process transport. Supply only a synthetic identity, with
+  // no credentials, listeners, Web server or model adapters.
+  if (connection.ConnectionAuthentication) {
+    await mount(connection);
+    ctx['connection.authentication'].register({ authenticate: () => ctx.connection.browserPeer });
+  } else {
+    new connection.HostConnectionService(ctx, [], { isAuthenticated: () => true });
+  }
+  await mount(LlmRuntime);
+  await mount(SettingsForms);
+  ctx.llm.registerConfigurableProviders([
+    { provider: rule.provider, displayName: 'Offline native fixture', settingsNs: 'example', settingsPath: [], declared: true },
+    { provider: 'catalog-only', displayName: 'Unconfigured', settingsNs: 'example', settingsPath: ['absent'] },
+  ]);
+  const endpoint = await mount(settings);
+  const api = ctx.connection.createSharedFetchHandler('/api');
+  const request = body => new Request(`http://dsh.internal${settings.SETTINGS_PATH}`, {
+    headers, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+  });
+  const owner = ctx.connection.admit(request()).peer;
+  assert.equal(owner?.principal.kind, 'owner');
+  const guest = ctx.connection.createPeer({ principal: { kind: 'fixture-guest' } });
+  assert.equal((await api.fetch(request(), guest)).status, 403);
+  const response = await api.fetch(request(), owner);
+  assert.equal(response.status, 200);
+  const { revision, providers } = await response.json();
+  assert.deepEqual(providers, [{ id: rule.provider, name: 'Offline native fixture', enabled: false, triggerTurns: 90 }]);
+  const edit = { provider: rule.provider, triggerTurns: 75, revision };
+  assert.equal((await api.fetch(request(edit), guest)).status, 403);
+  assert.deepEqual(f.entry.options.config.rules, []);
+  const saved = await api.fetch(request(edit), owner);
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).rules, [{ ...rule, triggerTurns: 75, enabled: false }]);
+  assert.deepEqual(f.entry.options.config.rules, [{ ...rule, triggerTurns: 75, enabled: false }]);
+  await endpoint.dispose();
+  assert.equal((await api.fetch(request(), owner)).status, 404);
+});
 
 test('真实ConfigEditor保存、保留其它profile内容，并在普通配置重装完成后返回快照', nativeOptions, async t => {
   const entered = deferred(); const release = deferred();

@@ -421,6 +421,12 @@ test('id相同但name不符或id重复时不选择任何配置', async t => {
   }
 });
 
+test('缺少受保护的连接接口或模型目录时拒绝注册设置路由', () => {
+  const fetch = { register() { assert.fail('must not register a route'); } };
+  assert.throws(() => apply({ connection: { fetch } }), /owner-only/);
+  assert.throws(() => apply({ connection: { fetch, requestRejection() {} }, llm: {} }), /provider directory/);
+});
+
 test('写入前检查原生鉴权、同源、JSON媒体类型和自定义头', async t => {
   for (const rejection of [401, 403]) {
     const f = fixture({ rejection }); t.after(f.close);

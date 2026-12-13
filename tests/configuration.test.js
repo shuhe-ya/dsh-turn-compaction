@@ -1,26 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { entryParser } from './native-fixtures.js';
 import { resolveRules } from '../src/policy.js';
 
 const options = { skip: !process.env.DSH_INSTALL_DIR, timeout: 10000 };
 async function setup() {
-  const hostRequire = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json'));
-  const yaml = hostRequire('js-yaml');
   const include = await import('@deepseek-ai/cordis-plugin-include');
   const plugin = await import('../src/index.js');
-  const parse = text => yaml.load(text, { schema: include.entryListSchema });
+  const parse = entryParser(include);
+  function applyPatches(...args) {
+    const result = include.applyEntryPatches(...args);
+    return Array.isArray(result) ? result : result.data;
+  }
   const original = [
     { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', disabled: true, config: { auto: true } },
     { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact', disabled: true, config: {} },
   ];
   const warnings = [];
   const patch = parse(fs.readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'));
-  const base = include.applyEntryPatches(original, patch, message => warnings.push(message));
+  const base = applyPatches(original, patch, message => warnings.push(message));
   assert.deepEqual(warnings, []);
-  return { include, plugin, parse, original, base };
+  return { applyPatches, plugin, original, base };
 }
 
 test('包补丁新增空规则与独立页面接口，原有压缩条目不变', options, async () => {
@@ -34,7 +35,7 @@ test('包补丁新增空规则与独立页面接口，原有压缩条目不变',
   assert.equal(f.base.find(row => row.id === 'turn-compaction-settings').name, '@local/dsh-turn-compaction/route-settings');
 
   const warnings = [];
-  const effective = f.include.applyEntryPatches(f.base, [{
+  const effective = f.applyPatches(f.base, [{
     id: 'turn-compaction', name: '@local/dsh-turn-compaction',
     config: { rules: [{ provider: 'offline-relay', model: '*', enabled: true, triggerTurns: 90, retainTurns: 6 }] },
   }], message => warnings.push(message));
@@ -48,7 +49,7 @@ test('包补丁新增空规则与独立页面接口，原有压缩条目不变',
 test('原生覆盖项 name 不匹配时拒绝修改，安装默认规则仍为空', options, async () => {
   const f = await setup();
   const warnings = [];
-  const result = f.include.applyEntryPatches(f.base, [{
+  const result = f.applyPatches(f.base, [{
     id: 'turn-compaction', name: '@local/not-this-plugin', config: { rules: [{ provider: 'offline-relay', enabled: true }] },
   }], message => warnings.push(message));
   assert.equal(warnings.length, 1);

@@ -4,7 +4,7 @@
 
 **在下一次模型请求前，按每个渠道设置的回复次数调用 DSH 原生上下文压缩。** 默认 90 次，可单独改为 80 等；每个渠道只有一个次数输入和一个开关。
 
-`v0.5.2` · DSH **0.2.2-rc.5** · Node.js **≥22.19** · **MIT**
+`v0.5.3` · 支持 7 个 DSH 版本 · **MIT**
 
 ## 使用
 
@@ -17,13 +17,18 @@
 
 ## 安装
 
-在 DSH 插件管理中添加以下 GitHub 源：
+| 支持的 DSH 版本 | DSH 要求的 Node.js 版本 |
+| --- | --- |
+| `0.2.2-rc.1`、`rc.2`、`rc.3`、`rc.4`、`rc.5` | `>=24.9.0` |
+| `0.2.3-alpha.4`、`0.3.0-rc.1` | `^24.22.3` 或 `>=26.13.1` |
 
-```text
-github:shuhe-ya/dsh-turn-compaction#v0.5.2
+下载与插件版本匹配的 `.tgz`，在 DSH 插件管理中选择本地包安装。在服务器上使用命令行时，可把安装包的绝对路径作为插件来源。
+
+```sh
+dsh plugin --profile web add /path/to/local-dsh-turn-compaction-0.5.3.tgz
 ```
 
-也可以下载 [GitHub Release](https://github.com/shuhe-ya/dsh-turn-compaction/releases/tag/v0.5.2) 的 `.tgz`，通过插件管理安装。请先确认 DSH 为 **0.2.2-rc.5**；其他版本尚未验证。
+将 `web` 换成实际使用的配置名称。也可在 [GitHub Releases](https://github.com/shuhe-ya/dsh-turn-compaction/releases) 查看已发布版本。升级保留已有渠道规则，无需重新填写。仅声明逐版测试过的 DSH 版本。`0.2.1-rc.5` 缺少请求前的模型选择信息，无法可靠地匹配渠道。
 
 包名保留为 `@local/dsh-turn-compaction`，保证已有安装的配置标识稳定。`private: true` 仅防止意外发布到 npm，不影响 MIT 开源、GitHub 或本地包安装。没有安装脚本或编译步骤，运行时依赖由 DSH 提供。
 
@@ -70,12 +75,12 @@ flowchart TD
 ## 开发与测试
 
 ```sh
-# 在本机已安装 DSH 0.2.2-rc.5 的前提下
+# 将路径指向上表中任一版本的 DSH 包目录
 export DSH_INSTALL_DIR="$(npm root -g)/@deepseek-ai/dsh"
 npm test
 ```
 
-若安装在其他位置，将 `DSH_INSTALL_DIR` 指向该安装的 `@deepseek-ai/dsh` 包目录。无运行时的纯单元检查可用 `npm run test:unit`；完整测试需要运行时，缺失时原生集成测试会明确跳过。测试使用隔离的临时配置及合成模型，不连接真实上游或改动运行中的 profile。
+若安装在其他位置，将 `DSH_INSTALL_DIR` 指向该安装的 `@deepseek-ai/dsh` 包目录。无运行时可用 `npm run test:unit`，此时 `npm test` 会跳过原生集成测试。完整的[多版本回归](CONTRIBUTING.md#compatibility-matrix)使用 `npm run test:matrix`，缺少任一声明版本或跳过测试都会报错。测试使用隔离的临时配置及合成模型，不连接真实上游或改动运行中的 profile。
 
 ## English
 
@@ -83,7 +88,7 @@ Automatically compact DSH context before the next model request when a route rea
 
 Editing a threshold never enables a route. Turning a route off preserves its threshold. Switch changes save immediately; press Enter or leave a row to save its threshold. Writes are serialized, conflicts require an explicit choice, and a failed route keeps its own visible error while other routes continue saving.
 
-Install `github:shuhe-ya/dsh-turn-compaction#v0.5.2` through DSH's plugin manager, or install the release `.tgz`. Supported runtime: **DSH 0.2.2-rc.5**, **Node.js ≥22.19**. The stable package identifier remains `@local/dsh-turn-compaction`; the package is intentionally not published to npm.
+Install the local `.tgz` with the DSH plugin manager. Version **0.5.3** supports DSH **0.2.2-rc.1 through 0.2.2-rc.5**, **0.2.3-alpha.4** and **0.3.0-rc.1**. Use the Node.js version required by your release. Tests across all seven releases use Node.js 24.22.3. The stable package identifier remains `@local/dsh-turn-compaction`. The package is distributed outside npm.
 
 This plugin uses DSH's native compaction and config editor. It has no credential access, model discovery or telemetry. Summarization uses the configured DSH model, adds requests and possible cost, and can lose detail. A compaction failure pauses the turn and restores unsent input in order; the native inbox may combine it with later input on resume. Local reply counts do **not** establish that an upstream limit resets. Real-relay limits and rendered GUI interactions remain unverified.
 

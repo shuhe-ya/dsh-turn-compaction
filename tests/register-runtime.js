@@ -1,4 +1,4 @@
-import { createRequire, registerHooks } from 'node:module';
+import { registerHooks } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -7,16 +7,17 @@ import { pathToFileURL } from 'node:url';
 const anchor = process.env.DSH_INSTALL_DIR;
 if (anchor) {
   if (!isAbsolute(anchor)) throw new Error('DSH_INSTALL_DIR must name an absolute installed DSH package directory');
-  const hostRequire = createRequire(join(anchor, 'package.json'));
+  const hostURL = pathToFileURL(join(anchor, 'package.json')).href;
+  const project = new URL('../', import.meta.url).href;
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      try {
-        return nextResolve(specifier, context);
-      } catch (error) {
-        if (error.code !== 'ERR_MODULE_NOT_FOUND' ||
-          !(specifier.startsWith('@deepseek-ai/') || specifier === 'zod')) throw error;
-        return { url: pathToFileURL(hostRequire.resolve(specifier)).href, shortCircuit: true };
+      // Resolve the project's imports from the selected host even if a local
+      // node_modules exists. Each host package still resolves its own imports.
+      if ((specifier.startsWith('@deepseek-ai/') || specifier === 'zod') &&
+          (context.parentURL?.startsWith(`${project}tests/`) || context.parentURL?.startsWith(`${project}src/`))) {
+        return nextResolve(specifier, { ...context, parentURL: hostURL });
       }
+      return nextResolve(specifier, context);
     },
   });
 }

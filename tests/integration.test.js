@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mountSessions } from './native-fixtures.js';
 import { counterDefinition } from '../src/counter.js';
 
 // These tests use real Cordis, SessionStore, projections, token metering,
@@ -32,7 +33,7 @@ async function fixture(t, { mode = 'success' } = {}) {
     await fiber.await();
     return fiber;
   }
-  await mount(root, n.SessionStore);
+  const createSession = await mountSessions(root);
   await mount(root, n.SessionProjectionRegistry);
   await mount(root, n.TokenMeter);
   const calls = [];
@@ -64,8 +65,8 @@ async function fixture(t, { mode = 'success' } = {}) {
   assert.notEqual(realm.compaction, originalBackend);
   const handle = await root.sessionProjections.register(counterDefinition(n.z));
 
-  function history(count = 90, { tools = true, missingFirstResult = false } = {}) {
-    const session = root.sessions.create();
+  async function history(count = 90, { tools = true, missingFirstResult = false } = {}) {
+    const session = await createSession();
     session.append('turn/start', { turn: 1 });
     session.append('request/header', {
       header: {
@@ -120,7 +121,7 @@ async function fixture(t, { mode = 'success' } = {}) {
       messages, turn, step: stepNumber, signal, modelSelection: { provider, model: 'offline-model' },
     }, () => Promise.resolve(decision(messages)));
   }
-  return { n, root, realm, calls, entered, originalBackend, handle, history, step,
+  return { n, root, realm, calls, entered, originalBackend, handle, history, step, createSession,
     enable: config => mount(realm, n.plugin, config ?? { rules: [rule] }) };
 }
 
@@ -131,9 +132,20 @@ test('空规则启动不读取服务、不注册投影或事件', options, async
   await n.plugin.apply(ctx, { rules: [{ provider: 'offline-relay', enabled: false }] });
 });
 
+test('启用规则时先检查压缩服务和投影句柄，缺少接口时不挂请求钩子', options, async () => {
+  const { plugin } = await loadNative();
+  const config = { rules: [rule] };
+  const compaction = { compactRegion() { assert.fail('must not compact on registration'); } };
+  await assert.rejects(plugin.apply({}, config), /compactRegion/);
+  await assert.rejects(plugin.apply({ compaction }, config), /sessionProjections\.register/);
+  const ctx = { compaction, sessionProjections: { register: () => () => {} },
+    on() { assert.fail('must not register a listener'); } };
+  await assert.rejects(plugin.apply(ctx, config), /stateOf\(session\)/);
+});
+
 test('真实原生组件完成 90→6 压缩，工具配对完整且原始日志不变', options, async t => {
   const f = await fixture(t);
-  const h = f.history();
+  const h = await f.history();
   const before = h.session.snapshotEvents();
   assert.equal(f.handle.stateOf(h.session).count, 90);
   await f.enable();
@@ -155,12 +167,12 @@ test('真实原生组件完成 90→6 压缩，工具配对完整且原始日志
 
 test('旧 dispatcher、新 Agent 和未配置线路均遵循当前全局规则', options, async t => {
   const f = await fixture(t);
-  const old = f.history(89);
+  const old = await f.history(89);
   await f.enable();
   const oldDecision = await f.step(old);
   assert.equal(oldDecision.startsRequestSeries, undefined);
   assert.equal(f.calls.length, 0);
-  const current = f.history(90);
+  const current = await f.history(90);
   const disabled = await f.step(current, { provider: 'unconfigured-relay' });
   assert.equal(disabled.startsRequestSeries, undefined);
   assert.equal(f.calls.length, 0);
@@ -172,11 +184,11 @@ test('旧 dispatcher、新 Agent 和未配置线路均遵循当前全局规则',
 
 test('压缩后冷恢复从原生日志得到相同有效计数', options, async t => {
   const f = await fixture(t);
-  const h = f.history();
+  const h = await f.history();
   await f.enable();
   await f.step(h);
   const seed = JSON.parse(JSON.stringify(h.session.snapshotEvents()));
-  const resumed = f.root.sessions.create(undefined, { seed });
+  const resumed = await f.createSession(seed);
   assert.equal(f.handle.stateOf(resumed).count, 6);
   assert.deepEqual(f.handle.stateOf(resumed).nodes, f.handle.stateOf(h.session).nodes);
   assert.equal(resumed.deriveMessages().filter(message => message.role === 'assistant').length, 6);
@@ -184,7 +196,7 @@ test('压缩后冷恢复从原生日志得到相同有效计数', options, async
 
 test('原生后端支持非数值顺序的第二次历史替换，投影继续准确', options, async t => {
   const f = await fixture(t);
-  const h = f.history();
+  const h = await f.history();
   await f.enable();
   await f.step(h);
   const nodes = f.handle.stateOf(h.session).nodes;
@@ -202,7 +214,7 @@ test('原生后端支持非数值顺序的第二次历史替换，投影继续�
 
 test('真实摘要失败记录 end 错误，输入回原生队列且不放行主请求', options, async t => {
   const f = await fixture(t, { mode: 'failure' });
-  const h = f.history();
+  const h = await f.history();
   await f.enable();
   const message = f.n.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Retain this unsent input.' }] });
   await assert.rejects(f.step(h, { messages: [message] }), { code: 'TURN_COMPACTION_FAILED' });
@@ -217,7 +229,7 @@ test('真实摘要失败记录 end 错误，输入回原生队列且不放行主
 
 test('原生工具配对无安全切口时不发摘要请求', options, async t => {
   const f = await fixture(t);
-  const h = f.history(90, { missingFirstResult: true });
+  const h = await f.history(90, { missingFirstResult: true });
   await f.enable();
   await assert.rejects(f.step(h), { code: 'TURN_COMPACTION_NO_RANGE' });
   assert.equal(f.calls.length, 0);
@@ -226,13 +238,13 @@ test('原生工具配对无安全切口时不发摘要请求', options, async t 
 
 test('缺少 end 的已替换日志冷恢复后，人工改保留数可解除保护和旧锁', options, async t => {
   const f = await fixture(t);
-  const h = f.history();
+  const h = await f.history();
   const fiber = await f.enable();
   await f.step(h);
   const events = h.session.snapshotEvents();
   assert.equal(events.at(-1).type, 'compaction/end');
   // Test-only simulation of a persisted tail missing its final end marker.
-  const resumed = f.root.sessions.create(undefined, { seed: JSON.parse(JSON.stringify(events.slice(0, -1))) });
+  const resumed = await f.createSession(JSON.parse(JSON.stringify(events.slice(0, -1))));
   resumed.append('turn/end', { turn: 1, reason: { kind: 'interrupted' } });
   resumed.append('turn/start', { turn: 2 });
   const agent = { ...h.agent, id: resumed.id, session: resumed };
@@ -252,7 +264,7 @@ test('缺少 end 的已替换日志冷恢复后，人工改保留数可解除保
 
 test('真实 Fiber 卸载等待正在摘要的 handler，取消摘要并保留未发送输入', options, async t => {
   const f = await fixture(t, { mode: 'wait' });
-  const h = f.history();
+  const h = await f.history();
   const fiber = await f.enable();
   const message = f.n.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Keep this on unload.' }] });
   const operation = f.step(h, { messages: [message] });

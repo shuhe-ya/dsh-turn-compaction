@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mountSessions } from './native-fixtures.js';
 import { restoreClaimedInput } from '../src/gate.js';
 
 const options = { skip: !process.env.DSH_INSTALL_DIR, timeout: 15000 };
@@ -22,13 +23,13 @@ async function fixture(t) {
     await fiber.await();
     return fiber;
   };
-  await mount(n.SessionStore);
+  await mountSessions(root);
   await mount(n.SessionProjectionRegistry);
   await mount(n.AgentRegistry);
   await mount(n.SystemPrompt, { includeRuntimeContext: false });
   // Tool declarations, model streaming and the failing compaction backend are
   // doubles. Session, Inbox, AgentLoop claim/admission, guard and lifecycle are real.
-  root.provide('tools', { async resolve() { return { dispose() {} }; } });
+  root.provide('tools', { getAll() { return []; }, async resolve() { return { dispose() {} }; } });
   const requests = [];
   root.provide('llm', {
     async prepareCall(config) {

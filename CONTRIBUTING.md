@@ -4,7 +4,7 @@ Bug reports, focused fixes and documentation improvements are welcome. Please ke
 
 ## Development
 
-The plugin is plain ESM JavaScript with a native DSH client entry. There is no build step. Use Node.js 22.19 or later and an installed DSH **0.2.2-rc.5** runtime.
+The plugin is plain ESM JavaScript with a native DSH client entry. There is no build step. Use one of the [supported DSH releases](README.md#安装) and a Node.js version that meets its requirements. Node.js 24.22.3 works across the matrix.
 
 ```sh
 # Point to the actual installed @deepseek-ai/dsh package directory.
@@ -29,6 +29,18 @@ npm pack --dry-run --ignore-scripts
 
 Review the explicit package file list, run the full suite, inspect the `.tgz`, and scan the public tree for credentials and private data. Only release reviewed plugin source, synthetic tests, documentation, original artwork and licenses. Use the GitHub privacy email for commits. Do not publish developer diagnostics or native runtime packages.
 
-Compatibility is intentionally pinned to DSH 0.2.2-rc.5. A wider version range requires verification against the relevant native contracts and tests.
+## Compatibility matrix
+
+With a separate DSH installation for each release, pass the actual `@deepseek-ai/dsh` package directories in any order. For example, if each installation lives under a version-named directory in `$RUNTIMES`, run this in Bash.
+
+```sh
+npm run test:matrix -- \
+  "$RUNTIMES"/0.2.2-rc.{1,2,3,4,5}/node_modules/@deepseek-ai/dsh \
+  "$RUNTIMES"/{0.2.3-alpha.4,0.3.0-rc.1}/node_modules/@deepseek-ai/dsh
+```
+
+The runner checks the exact versions listed in `engines.dsh`, creates a temporary home per run and rejects missing, duplicate or unexpected releases, failed tests and skips. It performs no downloads. Native tests exercise the installed Connection service with synthetic identities, provider metadata, Settings, ConfigEditor, Session and compaction services. Web slot checks inspect the shipped client bundles. Test actual rendered interactions in a connected browser separately.
+
+To support another release, check its upgrade guide and native APIs. Add its exact version to `engines.dsh` and the compaction peer, update the boundary cases in `tests/compatibility.test.js`, run the matrix and verify a clean install of the same archive on each version.
 
 Contributions to this repository are licensed under its [MIT license](LICENSE).
