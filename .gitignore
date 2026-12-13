@@ -1,0 +1,9 @@
+node_modules/
+*.tgz
+*.tar.gz
+.env
+.env.*
+*.log
+coverage/
+.archify/
+.DS_Store

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <title>Turn-based compaction</title>
+  <desc>Three conversation lines are condensed into one shorter checkpoint line.</desc>
+  <g stroke="#128A77" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 8H29M7 13H29M7 18H29"/>
+    <path d="M18 21V25M15 23L18 26L21 23"/>
+    <path d="M13 29H23" stroke-width="2.6"/>
+  </g>
+</svg>
