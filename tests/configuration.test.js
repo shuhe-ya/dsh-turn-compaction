@@ -29,7 +29,13 @@ test('包补丁新增空规则与独立页面接口，原有压缩条目不变',
   assert.deepEqual(f.base.slice(0, 2), f.original);
   const group = f.base.find(row => row.id === 'turn-compaction-group');
   assert.deepEqual(group.isolate, { compaction: true });
-  assert.equal(group.config[0].name, '@deepseek-ai/dsh-compaction-basic');
+  const name = group.config[0].name;
+  assert.equal(name, '@local/dsh-turn-compaction/backend');
+  const { default: Backend } = await import(name);
+  const { BasicCompactionEngine } = await import('@deepseek-ai/dsh-compaction-basic');
+  assert.ok(Backend.prototype instanceof BasicCompactionEngine);
+  assert.equal(Backend.prototype.compactRegion, BasicCompactionEngine.prototype.compactRegion);
+  assert.notEqual(Backend.prototype.summarize, BasicCompactionEngine.prototype.summarize);
   assert.deepEqual(group.config[0].config, { auto: false, maxTokens: 8192 });
   assert.deepEqual(resolveRules(f.plugin.Config(group.config[1].config)), []);
   assert.equal(f.base.find(row => row.id === 'turn-compaction-settings').name, '@local/dsh-turn-compaction/route-settings');

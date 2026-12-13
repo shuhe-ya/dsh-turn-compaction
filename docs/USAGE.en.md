@@ -1,6 +1,6 @@
 # Turn-based compaction
 
-Plugin 0.5.3 supports DSH `0.2.2-rc.1` through `0.2.2-rc.5`, `0.2.3-alpha.4` and `0.3.0-rc.1`. Use a Node.js version supported by your DSH release. Upgrading preserves existing rules and routes.
+Plugin 0.5.4 supports DSH `0.2.2-rc.1` through `0.2.2-rc.5`, `0.2.3-alpha.4` and `0.3.0-rc.1`. Use a Node.js version supported by your DSH release. Upgrading preserves existing rules and routes.
 
 1. Open **Turn-based compaction** in the left navigation.
 2. Enabled routes are visible. Expand Other routes to see the rest, or Choose routes to enable when none are on.
@@ -24,7 +24,13 @@ Changes queue in order. Editing the threshold alone leaves the switch as it is.
 
 The counter follows effective model-reply history, including tool-call replies. Several tool calls in one reply count once. Summary requests are auxiliary and do not add main-conversation replies. After compaction the count is recomputed from remaining history. Tool/result pairing can increase retention beyond six replies.
 
-Failed compaction pauses the turn and prepends the entire unsent batch to the native next-step inbox in its original order, ahead of input received while waiting. It does not blindly retry, switch routes or create sessions. On the next wake, later input and one queued turn may join the recovered batch under DSH's native rules; this is not an exact rollback of the original claim boundaries. Explicit Stop does not requeue canceled input. For `TURN_COMPACTION_REPAIR_REQUIRED`, inspect the compaction record; you can turn off the route or start a new conversation manually. Already replaced history is not automatically rolled back.
+The plugin retries only failed summary model requests, using the route DSH chose for the summary. Each attempt discards partial output and stays within the same compaction transaction. Truncation, invalid output and commit errors keep the native failure path.
+
+- **Transient errors only** follows the route's error codes, retry count and delays. A count of zero disables retries. An HTTP/2 error classified as `PI_AI_ERROR` must be eligible under the route's settings.
+- **All errors** can keep retrying even for authentication and quota failures, which may incur additional costs. Stop or unloading the plugin cancels the wait.
+- Both modes stop with `TURN_COMPACTION_LIMIT_100` on an explicit upstream 100-turn conversation limit. Recognition depends on the wording. Unrecognized errors follow the route policy.
+
+A final compaction failure pauses the turn and prepends the entire unsent batch to the native next-step inbox in its original order, ahead of input received while waiting. The plugin never switches routes or creates sessions automatically. On the next wake, later input and one queued turn may join the recovered batch under DSH's native rules; this is not an exact rollback of the original claim boundaries. Explicit Stop does not requeue canceled input. For `TURN_COMPACTION_REPAIR_REQUIRED`, inspect the compaction record; you can turn off the route or start a new conversation manually. Already replaced history is not automatically rolled back.
 
 Summaries can omit details and add model calls and cost. The DSH threshold does not establish that an upstream counter resets. Real-relay turn limits have not been integration-tested. Turning off stops future triggers, not existing history replacements.
 

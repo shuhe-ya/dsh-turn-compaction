@@ -41,6 +41,6 @@ npm run test:matrix -- \
 
 The runner checks the exact versions listed in `engines.dsh`, creates a temporary home per run and rejects missing, duplicate or unexpected releases, failed tests and skips. It performs no downloads. Native tests exercise the installed Connection service with synthetic identities, provider metadata, Settings, ConfigEditor, Session and compaction services. Web slot checks inspect the shipped client bundles. Test actual rendered interactions in a connected browser separately.
 
-To support another release, check its upgrade guide and native APIs. Add its exact version to `engines.dsh` and the compaction peer, update the boundary cases in `tests/compatibility.test.js`, run the matrix and verify a clean install of the same archive on each version.
+To support another release, check its upgrade guide and native APIs. Add its exact version to `engines.dsh` and both compaction peers, update the boundary cases in `tests/compatibility.test.js`, run the matrix and verify a clean install of the same archive on each version.
 
 Contributions to this repository are licensed under its [MIT license](LICENSE).

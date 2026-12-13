@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4
+
+- Retry failed summary requests inside the original compaction transaction using the summary route's resolved DSH policy. Discard partial output before each attempt. Keep ordinary conversation requests and existing settings unchanged.
+- Stop on recognized upstream 100-turn conversation limits. Time-based quotas continue to follow the route policy. Cancel pending retries on Stop or unload, and let a caller stop waiting for another caller's compaction independently.
+- Refresh the plugin and sidebar icons and give the refresh button its own symbol.
+
 ## 0.5.3
 
 - Support DSH 0.2.2-rc.1 through 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.1 with the same settings and route identifiers.

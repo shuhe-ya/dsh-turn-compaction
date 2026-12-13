@@ -82,6 +82,31 @@ test('同一会话的两个消费者共享一次压缩，不并发调用后端',
   assert.equal(history.calls, 1);
 });
 
+test('等待同一会话压缩时可单独停止，原任务继续且取消的输入不重新入队', async () => {
+  const history = mockHistory(90);
+  const release = Promise.withResolvers();
+  history.behavior(async ({ start, end, perform, signal }) => {
+    await release.promise;
+    signal.throwIfAborted();
+    return perform(start, end);
+  });
+  const owner = history.coordinator.ensure(history.agent, defaultRule, testSignal());
+  const abort = new AbortController();
+  const guard = guardFor(history);
+  const waiter = guard.handler(payloadFor(history, abort.signal, [{ id: 'canceled' }]), async () => nextDecision());
+  const reason = new Error('stop waiting');
+  const stopped = assert.rejects(waiter, error => error === reason);
+  await new Promise(resolve => setImmediate(resolve));
+  abort.abort(reason);
+  const immediate = await Promise.race([stopped.then(() => true), new Promise(resolve => setImmediate(() => resolve(false)))]);
+  release.resolve();
+  assert.equal((await owner).kind, 'compacted');
+  await stopped;
+  assert.equal(immediate, true);
+  assert.equal(history.calls, 1);
+  assert.equal(history.agent.inbox.splices.length, 0);
+});
+
 test('初始取消保留原始 abort reason，且不发压缩请求', async () => {
   const history = mockHistory(90);
   const abort = new AbortController();

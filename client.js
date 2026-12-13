@@ -100,7 +100,12 @@ window.__ModuleLoader__.load({
     `;
     function Icon({ size = 20 }) {
       return h('svg', { width:size, height:size, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:1.7, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true },
-        h('path', { d:'M5 3v6h6M19 21v-6h-6M5.7 8a7 7 0 0 1 12-2M18.3 16a7 7 0 0 1-12 2M8 12h8' }));
+        h('path', { d:'M8 3.5h8c3.6 0 5.5 1.9 5.5 5.5v3.5c0 3.6-1.9 5.5-5.5 5.5h-5.5L5 21.5v-4.2c-1.7-.9-2.5-2.5-2.5-4.8V9C2.5 5.4 4.4 3.5 8 3.5Z' }),
+        h('path', { d:'m7 8.25 2.75 2.5L7 13.25m10-5-2.75 2.5 2.75 2.5' }));
+    }
+    function RefreshIcon() {
+      return h('svg', { width:20, height:20, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:1.8, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true },
+        h('path', { d:'M20.5 4.5v5h-5M20 9.5a8.25 8.25 0 1 0-.7 6.4' }));
     }
     function pinChannelGroups(channels) {
       return channels.filter(channel => channel.enabled).map(channel => channel.id);
@@ -474,7 +479,7 @@ window.__ModuleLoader__.load({
       };
     }
     return {
-      name:'turn-compaction-settings-0.5.3',
+      name:'turn-compaction-settings-0.5.4',
       inject:['slots', 'locale', 'layout'],
       apply(ctx) {
         for (const [locale, dict] of Object.entries(dictionaries)) ctx.effect(() => ctx.locale.register(ns, locale, dict));
@@ -599,7 +604,7 @@ window.__ModuleLoader__.load({
             h('div', { className:'tc-content' },
               h('header', { className:'tc-header' },
                 h('div', null, h('div', { className:'tc-heading' }, h(Icon, { size:24 }), h('h1', null, t('title'))), h('p', { className:'tc-muted', id:descriptionId }, t('subtitle'))),
-                h('button', { type:'button', className:'tc-button tc-refresh', title:t('refresh'), 'aria-label':t('refresh'), disabled:loading || pending !== null, onClick:load }, h(Icon))),
+                h('button', { type:'button', className:'tc-button tc-refresh', title:t('refresh'), 'aria-label':t('refresh'), disabled:loading || pending !== null, onClick:load }, h(RefreshIcon))),
               loading && !data && h('p', { className:'tc-empty', role:'status' }, t('loading')),
               error && h('div', { className:'tc-note tc-error', role:'alert' }, h('span', null, t(error)), h('button', { type:'button', className:'tc-button', disabled:loading || pending !== null, onClick:load }, t('retry'))),
               data && !data.editable && h('p', { className:'tc-note' }, t(data.active === false ? 'readonly' : 'unavailable')),

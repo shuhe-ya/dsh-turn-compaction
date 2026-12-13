@@ -13,8 +13,10 @@ test('宿主版本、压缩组件和兼容声明一致，未验证的版本不�
   const runtime = getDshRuntimeVersion();
   assert.equal(host('./package.json').name, '@deepseek-ai/dsh');
   assert.equal(host('./package.json').version, runtime);
-  assert.equal(host('@deepseek-ai/dsh-compaction/package.json').version, runtime);
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-compaction'], manifest.engines.dsh);
+  for (const pkg of ['@deepseek-ai/dsh-compaction', '@deepseek-ai/dsh-compaction-basic']) {
+    assert.equal(host(`${pkg}/package.json`).version, runtime);
+    assert.equal(manifest.peerDependencies[pkg], manifest.engines.dsh);
+  }
   assert.equal(evaluatePluginCompatibility(manifest), undefined);
   for (const version of ['0.2.1-rc.5', '0.2.2-alpha.2', '0.2.2-rc.6', '0.2.2', '0.2.3-alpha.3', '0.3.0-alpha.1', '0.3.0-rc.2']) {
     const issue = evaluatePluginCompatibility(manifest, {}, version);

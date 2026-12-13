@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-turn-compaction",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "description": "Per-route automatic compaction with editable reply thresholds.",
   "repository": {
@@ -18,7 +18,10 @@
     "./channel-settings": "./src/channel-settings.js",
     "./channels": "./src/channels.js",
     "./preferences": "./src/channel-preferences.js",
+    "./backend": "./src/backend.js",
+    "./backend/icon": "./icon.svg",
     "./route-settings": "./src/route-settings.js",
+    "./route-settings/icon": "./icon.svg",
     "./client": "./client.js",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
@@ -32,12 +35,13 @@
   "scripts": {
     "test": "node --import ./tests/register-runtime.js --test tests/*.test.js",
     "test:matrix": "node tests/matrix.js",
-    "test:unit": "node --test tests/policy.test.js tests/counter.test.js tests/coordinator.test.js tests/channel-view.test.js tests/channel-store.test.js tests/custom-threshold.test.js"
+    "test:unit": "node --test tests/summary-retry.test.js tests/policy.test.js tests/counter.test.js tests/coordinator.test.js tests/channel-view.test.js tests/channel-store.test.js tests/custom-threshold.test.js"
   },
   "license": "MIT",
   "peerDependencies": {
     "@deepseek-ai/schemastery": "~3.19.0 || ~3.20.0",
     "@deepseek-ai/dsh-compaction": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1",
+    "@deepseek-ai/dsh-compaction-basic": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1",
     "zod": "^4.0.0"
   },
   "files": [

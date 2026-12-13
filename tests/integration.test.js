@@ -12,11 +12,11 @@ function loadNative() {
   return nativePromise ??= Promise.all([
     import('@deepseek-ai/cordis'), import('@deepseek-ai/dsh-session'),
     import('@deepseek-ai/dsh-session-projection'), import('@deepseek-ai/dsh-token-meter'),
-    import('@deepseek-ai/dsh-compaction-basic'), import('@deepseek-ai/dsh-llm'),
+    import('../src/backend.js'), import('@deepseek-ai/dsh-llm'),
     import('@deepseek-ai/dsh-agent'), import('@deepseek-ai/dsh-compaction'),
     import('zod'), import('../src/index.js'),
-  ]).then(([cordis, sessions, projections, tokens, basic, llm, agents, compaction, zod, plugin]) => ({
-    ...cordis, ...sessions, ...projections, ...tokens, ...basic, ...llm, ...agents,
+  ]).then(([cordis, sessions, projections, tokens, backend, llm, agents, compaction, zod, plugin]) => ({
+    ...cordis, ...sessions, ...projections, ...tokens, Backend: backend.default, ...llm, ...agents,
     ...compaction, z: zod.z, plugin,
   }));
 }
@@ -24,7 +24,10 @@ function loadNative() {
 const rule = { provider: 'offline-relay', model: '*', enabled: true, triggerTurns: 90, retainTurns: 6 };
 const decision = messages => ({ kind: 'enter', messages, retainedField: 'unchanged' });
 
-async function fixture(t, { mode = 'success' } = {}) {
+const backoff = { initialDelayMs: 1, maxDelayMs: 1, jitterRatio: 0 };
+const transient = { code: 'TRANSPORT', message: 'offline reset' };
+
+async function fixture(t, { mode = 'success', policy, failures = [] } = {}) {
   const n = await loadNative();
   const root = new n.Context();
   t.after(async () => { await root.fiber.dispose(); });
@@ -38,12 +41,22 @@ async function fixture(t, { mode = 'success' } = {}) {
   await mount(root, n.TokenMeter);
   const calls = [];
   const entered = Promise.withResolvers();
+  const resolved = n.resolveRetryPolicy(policy, 'offline-relay');
   root.provide('llm', {
     imageRequestPricing() { return undefined; },
+    providerRetryPolicy(provider) {
+      assert.equal(provider, 'offline-relay');
+      return resolved;
+    },
     async *stream(input) {
       calls.push(input);
       entered.resolve();
       input.signal?.throwIfAborted();
+      const failure = failures[calls.length - 1];
+      if (failure) {
+        yield { type: 'finish', reason: { kind: 'error', failure } };
+        return;
+      }
       if (mode === 'failure') throw new Error('offline summary failure');
       if (mode === 'wait') {
         await new Promise((resolve, reject) => {
@@ -60,7 +73,7 @@ async function fixture(t, { mode = 'success' } = {}) {
   const originalBackend = { label: 'original-compaction-realm' };
   root.provide('compaction', originalBackend);
   const realm = root.isolate('compaction');
-  await mount(realm, n.BasicCompactionEngine, { auto: false, maxTokens: 8192 });
+  await mount(realm, n.Backend, { auto: false, maxTokens: 8192 });
   assert.equal(root.get('compaction'), originalBackend);
   assert.notEqual(realm.compaction, originalBackend);
   const handle = await root.sessionProjections.register(counterDefinition(n.z));
@@ -226,6 +239,98 @@ test('真实摘要失败记录 end 错误，输入回原生队列且不放行主
   assert.equal(typeof end.data.error, 'string');
   assert.equal(h.session.snapshotEvents().at(-1).type, 'agent/inbox/spliced');
 });
+
+const unsent = (f, text) => f.n.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] });
+
+function checkTransaction(f, h, before, expected) {
+  const events = h.session.snapshotEvents();
+  assert.deepEqual(events.slice(0, before.length), before);
+  const added = events.slice(before.length);
+  assert.deepEqual(added.map(event => event.type), expected);
+  const end = added.find(event => event.type === 'compaction/end');
+  assert.equal(end.data.compactionId, added[0].data.compactionId);
+  assert.equal(f.handle.stateOf(h.session).activeCompaction, '');
+  assert.equal(f.root.get('compaction'), f.originalBackend);
+  assert.ok(f.calls.every(call => call.purpose === 'compaction' && call.sessionId === h.session.id));
+  return end;
+}
+
+for (const [mode, failures] of [
+  ['normal', [transient, transient]],
+  ['always', Array(7).fill({ code: 'AUTH', message: 'offline auth failure' })],
+]) {
+  test(`${mode} 模式失败 ${failures.length} 次后成功，一次压缩只提交一份摘要和一次历史替换`, options, async t => {
+    const policy = mode === 'always' ? { mode, backoff } : { mode, maxRetries: failures.length, backoff };
+    const f = await fixture(t, { policy, failures });
+    const h = await f.history();
+    const before = h.session.snapshotEvents();
+    await f.enable();
+    const messages = [unsent(f, 'Submit once.')];
+    const result = await f.step(h, { messages });
+    assert.equal(result.startsRequestSeries, true);
+    assert.deepEqual(result.messages, messages);
+    assert.equal(f.calls.length, failures.length + 1);
+    assert.deepEqual(f.calls.at(-1).messages, f.calls[0].messages);
+    const end = checkTransaction(f, h, before, ['compaction/start', 'compaction/summary', 'user/message', 'compaction/end']);
+    assert.equal(end.data.error, undefined);
+    assert.equal(f.handle.stateOf(h.session).count, 6);
+    assert.equal(f.n.toolPairingBalancedAfter(h.session, h.session.surface.nodes.at(-1)), true);
+    assert.deepEqual(h.agent.inbox.nextStep, []);
+  });
+}
+
+const limit = { code: 'RATE_LIMIT', message: 'Conversation limit of 100 turns exceeded' };
+for (const [label, policy, failure, attempts] of [
+  ['重试耗尽', { mode: 'normal', maxRetries: 2, backoff }, transient, 3],
+  ['关闭重试', { mode: 'normal', maxRetries: 0, backoff }, transient, 1],
+  ['普通模式限轮', { mode: 'normal', backoff }, limit, 1],
+  ['无限模式限轮', { mode: 'always', backoff }, limit, 1],
+]) {
+  test(`${label} 只关闭一次压缩，保留原历史并按顺序恢复一次输入`, options, async t => {
+    const f = await fixture(t, { policy, failures: Array(attempts).fill(failure) });
+    const h = await f.history(90, { tools: false });
+    const before = h.session.snapshotEvents();
+    await f.enable();
+    const messages = [unsent(f, 'Context.'), unsent(f, 'Request.')];
+    const later = unsent(f, 'Later.');
+    const operation = f.step(h, { messages });
+    await f.entered.promise;
+    h.agent.inbox.nextStep.push(later);
+    await assert.rejects(operation, { code: failure === limit ? 'TURN_COMPACTION_LIMIT_100' : 'TURN_COMPACTION_FAILED' });
+    assert.equal(f.calls.length, attempts);
+    const end = checkTransaction(f, h, before, ['compaction/start', 'compaction/end', 'agent/inbox/spliced']);
+    assert.equal(typeof end.data.error, 'string');
+    assert.equal(f.handle.stateOf(h.session).count, 90);
+    assert.deepEqual(h.agent.inbox.nextStep, [...messages, later]);
+    assert.deepEqual(h.agent.inbox.nextTurn, []);
+  });
+}
+
+for (const stop of [true, false]) {
+  test(`无限重试等待时${stop ? '主动停止不重新入队' : '卸载插件只恢复一次输入'}，不再发送摘要`, options, async t => {
+    const policy = { mode: 'always', backoff: { initialDelayMs: 30000, maxDelayMs: 30000, jitterRatio: 0 } };
+    const f = await fixture(t, { policy, failures: [transient] });
+    const h = await f.history(90, { tools: false });
+    const before = h.session.snapshotEvents();
+    const fiber = await f.enable();
+    const controller = new AbortController();
+    const reason = new Error('offline user stop');
+    const messages = [unsent(f, 'Pending.')];
+    const operation = f.step(h, { messages, signal: controller.signal });
+    const rejected = assert.rejects(operation, stop ? error => error === reason : { code: 'TURN_COMPACTION_UNLOADED' });
+    await f.entered.promise;
+    await new Promise(resolve => setImmediate(resolve)); // Finish the stream and enter the long wait.
+    assert.ok(f.handle.stateOf(h.session).activeCompaction);
+    if (stop) controller.abort(reason);
+    else await fiber.dispose();
+    await rejected;
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls[0].signal.aborted, true);
+    checkTransaction(f, h, before, ['compaction/start', 'compaction/end', ...(stop ? [] : ['agent/inbox/spliced'])]);
+    assert.deepEqual(h.agent.inbox.nextStep, stop ? [] : messages);
+    assert.equal(f.handle.stateOf(h.session).count, 90);
+  });
+}
 
 test('原生工具配对无安全切口时不发摘要请求', options, async t => {
   const f = await fixture(t);

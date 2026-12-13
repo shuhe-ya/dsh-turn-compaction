@@ -26,7 +26,16 @@ export class CompactionCoordinator {
     const session = agent.session;
     const existing = this.pending.get(session);
     if (existing) {
-      await existing.promise;
+      // A shared summary may retry indefinitely. Stop only this caller's wait,
+      // leaving the issuing caller in control of the transaction.
+      const canceled = Promise.withResolvers();
+      const onAbort = () => canceled.reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+      try {
+        await Promise.race([existing.promise, canceled.promise]);
+      } finally {
+        signal.removeEventListener('abort', onAbort);
+      }
       signal.throwIfAborted();
       if (this.closed) throw this.closedError();
       const current = this.readState(session);
@@ -74,6 +83,7 @@ export class CompactionCoordinator {
       result = await this.service.compactRegion(range.start, range.end, agent, signal);
     } catch (error) {
       signal.throwIfAborted();
+      if (error instanceof TurnCompactionError && error.code === 'TURN_COMPACTION_LIMIT_100') throw error;
       throw new TurnCompactionError('TURN_COMPACTION_FAILED', '轮次自动压缩失败，已暂停下一次模型请求；请检查 DSH 的压缩错误记录', { cause: error });
     }
     signal.throwIfAborted();

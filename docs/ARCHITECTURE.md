@@ -48,6 +48,10 @@ The isolated compaction service has `auto: false`; this plugin supplies the turn
 
 独立压缩后端关闭自身自动触发，由本插件按回复数触发；原有全局压缩配置不改写。阈值针对当前有效对话历史，无法读取上游服务内部计数。
 
+The isolated engine overrides `summarize()` only. A per-call context reads the resolved policy for the route used by the native summary stream. Each eligible retry starts a fresh summary within the same transaction. The turn signal or backend disposal cancels the wait. Recognized 100-turn conversation limits end retries in either mode.
+
+插件仅在独立后端扩展 `summarize()`。每次调用按原生摘要流实际选中的渠道读取策略，只对模型请求失败重试。每次重新生成摘要均使用新的输出缓冲区，保留同一笔压缩事务。用户停止、卸载或识别出上游 100 轮对话上限时结束重试。
+
 ## Saving a route / 保存渠道
 
 ```mermaid
@@ -117,6 +121,7 @@ Recovery deduplicates against current queues and admitted history. It preserves 
 | Reply projection and compaction transaction state | [counter.js](../src/counter.js) |
 | Route guard and ordered input recovery | [gate.js](../src/gate.js) |
 | Safe compaction, concurrency and progress verification | [compactor.js](../src/compactor.js), [range.js](../src/range.js) |
+| Isolated `summarize()` override, route policy and 100-turn limit | [backend.js](../src/backend.js), [summary-retry.js](../src/summary-retry.js) |
 | Isolated native backend and safe defaults | [cordis.patch.yml](../cordis.patch.yml) |
 
 ## Scope / 图示范围

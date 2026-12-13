@@ -6,7 +6,7 @@
         compaction: true
       config:
         - id: turn-compaction-backend
-          name: '@deepseek-ai/dsh-compaction-basic'
+          name: '@local/dsh-turn-compaction/backend'
           config:
             auto: false
             maxTokens: 8192
