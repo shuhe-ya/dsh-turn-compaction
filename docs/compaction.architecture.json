@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "按轮次压缩：请求前检查与失败恢复",
+    "locale": "zh-CN",
+    "output": "docs/compaction.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/shuhe-ya/dsh-turn-compaction.git",
+      "revision": "163ac09c8db7fea57c4f9de33996414d59490bfa"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "guard",
+      "type": "backend",
+      "label": "请求前检查",
+      "sublabel": "匹配已开启渠道",
+      "explanation": "agent/pre-step 保留原生下一步决策；只有匹配已开启规则且原生决策允许进入时才检查计数。低于阈值、没有活动压缩和不安全事务时直接继续。",
+      "sources": [
+        {
+          "path": "src/gate.js",
+          "line": 32,
+          "end_line": 72
+        }
+      ]
+    },
+    {
+      "id": "counter",
+      "type": "backend",
+      "label": "有效回复计数",
+      "sublabel": "跟随原生历史替换",
+      "explanation": "只记录事件序号、类型及压缩事务状态，不复制消息正文。每个有效 assistant/message 计一次；历史被替换后重新调整计数。",
+      "sources": [
+        {
+          "path": "src/counter.js",
+          "line": 15,
+          "end_line": 61
+        }
+      ]
+    },
+    {
+      "id": "coordinator",
+      "type": "backend",
+      "label": "压缩协调",
+      "sublabel": "合并同会话并发工作",
+      "explanation": "为会话共享在途压缩。调用原生压缩后核对事务结束、历史一致性和计数下降；只有完整成功且低于阈值才允许继续请求。卸载会取消并等待自己拥有的工作。",
+      "sources": [
+        {
+          "path": "src/compactor.js",
+          "line": 23,
+          "end_line": 91
+        }
+      ]
+    },
+    {
+      "id": "range",
+      "type": "backend",
+      "label": "安全历史区间",
+      "sublabel": "保留近期与工具配对",
+      "explanation": "保留近期回复，不包含系统头，并使用原生工具配对边界扩大保留区间。无可安全压缩的历史时停止请求。",
+      "sources": [
+        {
+          "path": "src/range.js",
+          "line": 9,
+          "end_line": 33
+        }
+      ]
+    },
+    {
+      "id": "native",
+      "type": "external",
+      "label": "DSH 原生压缩",
+      "sublabel": "由已配置模型生成摘要",
+      "explanation": "插件通过公开 compactRegion 接口委托 DSH 原生后端处理选定历史。摘要请求可能产生费用与信息损失。图中展示调用边界，不表示上游会话计数会重置。",
+      "sources": [
+        {
+          "path": "src/compactor.js",
+          "line": 72,
+          "end_line": 89
+        }
+      ]
+    },
+    {
+      "id": "inbox",
+      "type": "messagebus",
+      "label": "原生输入队列",
+      "sublabel": "恢复整批未发送输入",
+      "explanation": "压缩失败且用户没有主动取消时，对已排队和已接收输入去重，将未发送批次按原顺序前插到 next-step。恢复后原生驱动仍可能与后来输入合并，不重建原来的回合边界。",
+      "sources": [
+        {
+          "path": "src/gate.js",
+          "line": 4,
+          "end_line": 29
+        },
+        {
+          "path": "src/gate.js",
+          "line": 50,
+          "end_line": 60
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "read-count",
+      "from": "guard",
+      "to": "counter",
+      "label": "读取当前计数"
+    },
+    {
+      "id": "needs-compaction",
+      "from": "guard",
+      "to": "coordinator",
+      "label": "需压缩时调用",
+      "variant": "emphasis"
+    },
+    {
+      "id": "select-range",
+      "from": "coordinator",
+      "to": "range",
+      "label": "选择区间"
+    },
+    {
+      "id": "native-call",
+      "from": "coordinator",
+      "to": "native",
+      "label": "请求摘要压缩",
+      "variant": "emphasis"
+    },
+    {
+      "id": "recover-input",
+      "from": "guard",
+      "to": "inbox",
+      "label": "失败且未取消"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "继续请求的条件",
+      "items": [
+        "低于阈值且事务状态安全时直接继续。",
+        "触发后必须确认原生事务完整成功且回复数低于阈值。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "失败与取消",
+      "items": [
+        "压缩失败：恢复尚未发送输入并暂停当前轮。",
+        "主动 Stop：遵循原生取消，不重新排队取消的输入。"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "图示范围",
+      "items": [
+        "本图聚焦 Host 请求前流程；设置保存流程见架构文档。",
+        "本地回复计数不等于上游计数，真实中转限轮尚未联测。"
+      ]
+    }
+  ]
+}

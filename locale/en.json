@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn-based compaction",
+    "description": "Lists configured routes and saved rules. Enabled routes appear first, with others collapsed. Each route has one switch and an editable threshold of 90 replies by default. Changing the threshold leaves the switch alone. Turning the route off keeps its threshold."
+  }
+}
