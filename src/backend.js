@@ -49,7 +49,7 @@ export default class TurnCompactionBackend extends BasicCompactionEngine {
         // Only a normalized terminal request failure is eligible. Local
         // validation, middleware, shrink checks and commits keep native behavior.
         if (!failure) throw error;
-        if (isHundredTurnLimit(failure.message)) {
+        if (isHundredTurnLimit(failure.message, failure.code)) {
           throw new TurnCompactionError('TURN_COMPACTION_LIMIT_100',
             '轮次自动压缩失败，上游已达到 100 轮对话限制。已停止重试并暂停本轮，请检查上游限制或新建会话。', { cause: error });
         }

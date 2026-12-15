@@ -109,6 +109,29 @@ test('真实模型服务将每日配额交给渠道决定，随后明确的会�
   assert.equal(f.calls.length, 2);
 });
 
+test('摘要只使用本次失败的码和正文，限轮时停止，普通请求仍返回原始错误', options, async t => {
+  const code = 'session_turn_limit_exceeded';
+  const failures = [
+    { code, message: '200 turns' },
+    { code: 'INVALID_REQUEST', message: '100 model turns' },
+    { code, message: '100 model turns' },
+    { code: 'INVALID_REQUEST', message: 'API error (400): {"code":"session_turn_limit_exceeded","message":"当前会话模型已回复 100 轮，达到上限。"}' },
+  ];
+  const f = await fixture(t, {
+    policy: () => ({ mode: 'always', backoff }),
+    async *stream(request, attempt) {
+      const failure = failures[attempt - 1];
+      if (!failure) return yield* success();
+      yield { type: 'finish', reason: { kind: 'error', failure } };
+    },
+  });
+  await assert.rejects(f.summarize(), { code: 'TURN_COMPACTION_LIMIT_100' });
+  assert.equal(f.calls.length, 3);
+  const ordinary = await Array.fromAsync(f.root.llm.stream({ provider: 'conversation', model: 'chat', messages: [] }));
+  assert.deepEqual(ordinary.at(-1).reason.failure, failures[3]);
+  assert.equal(f.calls.length, 4);
+});
+
 test('单独卸载摘要后端会中断无限重试的等待，不依赖轮次钩子', options, async t => {
   const finished = Promise.withResolvers();
   const f = await fixture(t, {

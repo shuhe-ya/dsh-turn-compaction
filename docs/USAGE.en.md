@@ -1,6 +1,6 @@
 # Turn-based compaction
 
-Plugin 0.5.4 supports DSH `0.2.2-rc.1` through `0.2.2-rc.5`, `0.2.3-alpha.4` and `0.3.0-rc.1`. Use a Node.js version supported by your DSH release. Upgrading preserves existing rules and routes.
+Plugin 0.5.5 supports DSH `0.2.2-rc.1` through `0.2.2-rc.5`, `0.2.3-alpha.4` and `0.3.0-rc.1`. Use a Node.js version supported by your DSH release. Upgrading preserves existing rules and routes.
 
 1. Open **Turn-based compaction** in the left navigation.
 2. Enabled routes are visible. Expand Other routes to see the rest, or Choose routes to enable when none are on.
@@ -28,7 +28,7 @@ The plugin retries only failed summary model requests, using the route DSH chose
 
 - **Transient errors only** follows the route's error codes, retry count and delays. A count of zero disables retries. An HTTP/2 error classified as `PI_AI_ERROR` must be eligible under the route's settings.
 - **All errors** can keep retrying even for authentication and quota failures, which may incur additional costs. Stop or unloading the plugin cancels the wait.
-- Both modes stop with `TURN_COMPACTION_LIMIT_100` on an explicit upstream 100-turn conversation limit. Recognition depends on the wording. Unrecognized errors follow the route policy.
+- Both modes stop with `TURN_COMPACTION_LIMIT_100` on an explicit upstream 100-turn conversation limit. The plugin recognizes Chinese and English messages, or a session turn-limit code paired with a 100-turn count in the same error. The code alone is insufficient. Time-based quotas and unrecognized errors follow the route policy.
 
 A final compaction failure pauses the turn and prepends the entire unsent batch to the native next-step inbox in its original order, ahead of input received while waiting. The plugin never switches routes or creates sessions automatically. On the next wake, later input and one queued turn may join the recovered batch under DSH's native rules; this is not an exact rollback of the original claim boundaries. Explicit Stop does not requeue canceled input. For `TURN_COMPACTION_REPAIR_REQUIRED`, inspect the compaction record; you can turn off the route or start a new conversation manually. Already replaced history is not automatically rolled back.
 

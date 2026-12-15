@@ -55,7 +55,53 @@ test('时间配额、请求次数和否定语句仍适用渠道策略', () => {
   ]) assert.equal(isHundredTurnLimit(message), false, message);
 });
 
-test('仅在上游明确报出对话的 100 轮上限时停止，文案均为合成样例', () => {
+test('同一份上游报错的完整响应、纯正文和单独中英文都能识别', () => {
+  const zh = '当前会话模型已回复 100 轮，达到上限。';
+  const en = 'This conversation has reached 100 model turns.';
+  const message = zh + 'Codex 请输入 /compact 压缩上下文后继续，或输入 /new 新开会话；其他客户端请新建对话。'
+    + en + ' Run /compact to continue with a summarized context, or /new to start a new session.';
+  const body = { code: 'session_turn_limit_exceeded', message, type: 'invalid_request_error' };
+  assert.equal(isHundredTurnLimit(`API error (400): ${JSON.stringify(body)}`, 'INVALID_REQUEST'), true);
+  for (const text of [message, zh, en, `API error (400): ${zh}`, `400 ${en}`, JSON.stringify({ error: en }),
+    '本次对话已回复100轮, 已达上限。',
+    'The session has hit 100 model turns.', 'Chat has exceeded the maximum of 100 model turns.']) {
+    assert.equal(isHundredTurnLimit(text, 'PI_AI_ERROR'), true, text);
+  }
+});
+
+test('会话限轮错误码需要同一错误中明确的 100 轮信息，兼容多种响应包装', () => {
+  const code = 'session_turn_limit_exceeded';
+  for (const message of ['100 model turns', '100 轮', '模型已回复 100 轮']) {
+    assert.equal(isHundredTurnLimit(message, 'INVALID_REQUEST'), false, message);
+    assert.equal(isHundredTurnLimit(message, code), true, message);
+    const error = { code, message };
+    assert.equal(isHundredTurnLimit(JSON.stringify(error), 'INVALID_REQUEST'), true);
+    assert.equal(isHundredTurnLimit(`400 ${JSON.stringify({ error })}`), true);
+  }
+});
+
+test('不把错误码、其他字段、否定、部分计数或配额当作 100 轮会话上限', () => {
+  const code = 'session_turn_limit_exceeded';
+  for (const message of [
+    undefined, '100', '400: /compact or /new', 'Limit reached', '100 requests', '100 tokens',
+    '1000 model turns', '1,100 model turns', '2.100 model turns', '100 轮剩余', '100 轮/小时',
+    'Only 100 model turns remaining', 'Limit: 200 turns, used 100 turns', '已回复 100 轮，上限 200 轮',
+    '当前会话模型已回复100轮，尚未达到上限。', '当前会话模型已回复100轮，达到上限了吗？',
+    '当前会话模型已回复100轮，达到今日上限。', '本小时内当前会话模型已回复100轮，达到上限。',
+    'This conversation has not reached 100 model turns.', 'This conversation has reached 100 model turns per day.',
+    'This conversation has reached 100 model turns out of 200.', 'This conversation has reached 100 model turns, not the limit.',
+  ]) assert.equal(isHundredTurnLimit(message, code), false, String(message));
+  for (const message of [
+    `${code}: request #100`, 'API error (400): /compact after 100 turns', 'HTTP 400: 100 model turns',
+    JSON.stringify({ code, message: 'Limit reached', debug: '100 turns' }),
+    JSON.stringify({ code: { toString: 'other' }, message: '100 turns' }),
+    JSON.stringify({ error: { code, message: '200 turns' }, message: '100 turns' }),
+    JSON.stringify({ error: { code: 'INVALID_REQUEST', message: 'Try later' }, example: '100-turn limit reached' }),
+    `400 {"code":"${code}","message":"100 turns"`,
+  ]) assert.equal(isHundredTurnLimit(message), false, message);
+});
+
+test('仅在上游明确报出对话的 100 轮上限时停止', () => {
   for (const message of [
     '429 Maximum 100 turns reached', 'Maximum number of turns (100) exceeded',
     'You have reached the 100-turn limit.', 'Conversation limit of 100 turns exceeded',

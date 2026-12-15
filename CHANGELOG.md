@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.5
+
+- Recognize Chinese and English 100-model-turn errors when the summary adapter returns plain text or a JSON error body. A session turn-limit code alone is not enough. Ordinary calls and the route's retry policy are unchanged.
+
 ## 0.5.4
 
 - Retry failed summary requests inside the original compaction transaction using the summary route's resolved DSH policy. Discard partial output before each attempt. Keep ordinary conversation requests and existing settings unchanged.

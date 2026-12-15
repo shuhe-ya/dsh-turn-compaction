@@ -1,7 +1,6 @@
-// Detect a conversation ceiling only in the provider's error message. Keep
-// the number, unit and limit together so a different error cannot supply one.
+// Keep the number, unit and limit together within one provider error.
 const englishCeilings = [
-  /\b(?:max(?:imum)?(?: (?:number|limit|conversation length))?(?: of)?|limit of) 100 (?:conversation |chat )?(?:turns|rounds)\b/,
+  /\b(?:max(?:imum)?(?: (?:number|limit|conversation length))?(?: of)?|limit of) 100 (?:conversation |chat |model |assistant )?(?:turns|rounds)\b/,
   /(?<![\d.,])\b100[ -](?:turns?|rounds?) (?:limit|cap)\b/,
   /\b(?:max(?:imum)? (?:allowed )?(?:number of )?(?:conversation )?(?:turns|rounds)(?: for this conversation)?|(?:turn|round) limit)(?: of| is|:)? ?\(?100\b\)?(?: for this conversation)?(?=$|["'\]}]| (?:has been |was |is )?(?:reached|exceeded|hit)\b)/,
 ];
@@ -10,14 +9,40 @@ const englishCeilings = [
 const timeWindow = /\b(?:daily|hourly|weekly|monthly|today|tomorrow)\b|(?:\b(?:per|in|within|every|over|for) |\/ ?)(?:(?:the )?(?:last |next )?\d+ ?|an? )?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|[smhd])\b/;
 const timeWindowZh = /(?:今[天日]|明[天日]|本[周月日]|每日|每天|(?:每|\/)(?:\d+)?(?:秒|分钟?|小时|天|日|周|月)|\d+(?:秒|分钟|小时|天)内)/;
 
-export function isHundredTurnLimit(message) {
+// Some adapters flatten the response to e.g. `400 {"error":{...}}` and
+// replace its code with INVALID_REQUEST. Never search unrelated JSON fields.
+function providerError(message, code) {
+  const text = message.trim().replace(/^(?:(?:api error|http(?: error)?)\s*)?\(?[45]\d\d\)?(?:\s*[:：]\s*|\s+)/i, '');
+  if (!text.startsWith('{')) return { message: text, code };
+  try {
+    const body = JSON.parse(text);
+    if (typeof body.error === 'string') return { message: body.error, code: body.code ?? code };
+    const error = body.error ?? body;
+    if (typeof error.message === 'string') return { message: error.message, code: error.code ?? code };
+  } catch {
+    // A partial response cannot safely associate a count with its error.
+  }
+}
+
+export function isHundredTurnLimit(message, code) {
   if (typeof message !== 'string' || !message.includes('100')) return false;
-  return message.toLowerCase().split(/[;；。！!\n]|\.(?!\d)/).some(sentence => {
+  const error = providerError(message, code);
+  if (!error) return false;
+  const detail = error.message.toLowerCase().trim();
+  // A specific code supplies the missing ceiling only for a standalone count.
+  if (typeof error.code === 'string' && /^(?:session|conversation|chat)_turn_limit_exceeded$/i.test(error.code)
+    && /^(?:100 (?:model |assistant )?(?:turns|rounds)|(?:(?:模型)?已回复\s*)?100\s*轮)[。.!！]?$/.test(detail)) return true;
+
+  return detail.split(/[;；。！!\n]|\.(?!\d)/).some(sentence => {
     const text = sentence.replace(/\s+/g, ' ').trim();
     if (timeWindow.test(text) || /\b(?:rate|request|quota) limit\b/.test(text)) return false;
     // Check quotas before the count and reset instructions that qualify it.
     // An unrelated later clause does not change an explicit conversation limit.
     if (/明[天日](?:再试|重试|恢复|重置)/.test(text)) return false;
+    // Match complete statements before splitting on commas. In Chinese the
+    // adjacent clauses can express the count and the ceiling separately.
+    if (/^(?:(?:this|the|your|current) )?(?:conversation|chat|session) (?:has )?(?:reached|hit|exceeded) 100 (?:model|assistant) turns$/.test(text)) return true;
+    if (/^(?:当前|本次|本|该)?(?:会话|对话|聊天)(?:中)?(?:模型|助手)?已(?:经)?回复了?100轮[，,]已?(?:达到|达|触及)上限$/.test(text.replaceAll(' ', ''))) return true;
     let timed = false;
     for (const clause of text.split(/，|,(?!\d)/)) {
       timed ||= timeWindowZh.test(clause.replaceAll(' ', ''));

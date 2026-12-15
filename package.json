@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-turn-compaction",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "description": "Per-route automatic compaction with editable reply thresholds.",
   "repository": {

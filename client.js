@@ -479,7 +479,7 @@ window.__ModuleLoader__.load({
       };
     }
     return {
-      name:'turn-compaction-settings-0.5.4',
+      name:'turn-compaction-settings-0.5.5',
       inject:['slots', 'locale', 'layout'],
       apply(ctx) {
         for (const [locale, dict] of Object.entries(dictionaries)) ctx.effect(() => ctx.locale.register(ns, locale, dict));
