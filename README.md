@@ -4,7 +4,7 @@
 
 **在下一次模型请求前，按每个渠道设置的回复次数调用 DSH 原生上下文压缩。** 默认 90 次，可单独改为 80 等；每个渠道只有一个次数输入和一个开关。
 
-`v0.5.5` · 支持 7 个 DSH 版本 · **MIT**
+`v0.5.5` · 支持 8 个 DSH 版本 · **MIT**
 
 ## 使用
 
@@ -20,7 +20,7 @@
 | 支持的 DSH 版本 | DSH 要求的 Node.js 版本 |
 | --- | --- |
 | `0.2.2-rc.1`、`rc.2`、`rc.3`、`rc.4`、`rc.5` | `>=24.9.0` |
-| `0.2.3-alpha.4`、`0.3.0-rc.1` | `^24.22.3` 或 `>=26.13.1` |
+| `0.2.3-alpha.4`、`0.3.0-rc.1`、`0.3.0-rc.4` | `^24.22.3` 或 `>=26.13.1` |
 
 下载与插件版本匹配的 `.tgz`，在 DSH 插件管理中选择本地包安装。在服务器上使用命令行时，可把安装包的绝对路径作为插件来源。
 
@@ -63,7 +63,7 @@ flowchart TD
 - 计数是当前有效历史中的模型回复数，工具调用回复也计入；一次回复包含多个工具调用只计一次。压缩摘要请求不计为主对话回复。
 - 默认保留近期 6 次回复。阈值较小时安全减少保留数；工具调用与结果配对可能扩大保留范围。
 - 摘要模型请求失败时，按**实际生成摘要的渠道**执行 DSH 重试策略。「仅临时错误」遵循渠道的错误码、次数和等待设置，次数为 0 时不重试。「所有错误」没有次数上限，可能持续产生费用，可点停止取消。普通对话的重试设置不变。
-- 唯一额外的停止条件是上游明确报出 100 轮对话上限。插件识别中英文报错，也能结合同一条错误中的会话限轮错误码和 100 轮说明来判断。仅凭本地计数、HTTP 状态或错误码不会停止重试。无法确认时仍按渠道策略处理。
+- 两个例外不会在内部继续重试：一是上游明确报出 100 轮对话上限（识别中英文报错，或同一条错误中的会话限轮错误码加 100 轮说明；仅凭本地计数、HTTP 状态或错误码不会停止）；二是 `IMAGE_OFFLOAD_REQUIRED` 图片超限错误，会直接交还 DSH 原生 `compaction/summary-error` 卸载旧图后再重新生成摘要。无法确认的错误仍按渠道策略处理。
 - 压缩最终失败会暂停当前轮，将尚未发送的整批输入按原顺序放回下一步队列，排在后来输入前。恢复后仍可能按 DSH 原生规则与新输入同批进入。主动 Stop 遵循原生取消语义。
 - 摘要会增加模型请求和可能的费用，也可能遗漏细节。关闭只停止后续触发，不恢复已压缩历史。
 - **DSH 侧计数不等于上游内部计数。** 本插件不能保证解决某个中转服务的回复次数上限，也没有探测或绕过服务限制的逻辑。真实中转限轮行为尚未联测。
@@ -90,9 +90,9 @@ Automatically compact DSH context before the next model request when a route rea
 
 Editing a threshold never enables a route. Turning a route off preserves its threshold. Switch changes save immediately; press Enter or leave a row to save its threshold. Writes are serialized, conflicts require an explicit choice, and a failed route keeps its own visible error while other routes continue saving.
 
-Install the local `.tgz` with the DSH plugin manager. Version **0.5.5** supports DSH **0.2.2-rc.1 through 0.2.2-rc.5**, **0.2.3-alpha.4** and **0.3.0-rc.1**. Use the Node.js version required by your release. Tests across all seven releases use Node.js 24.22.3. The stable package identifier remains `@local/dsh-turn-compaction`. The package is distributed outside npm.
+Install the local `.tgz` with the DSH plugin manager. Version **0.5.5** supports DSH **0.2.2-rc.1 through 0.2.2-rc.5**, **0.2.3-alpha.4**, **0.3.0-rc.1** and **0.3.0-rc.4**. Use the Node.js version required by your release. Tests across all eight releases use Node.js 24.22.3. The stable package identifier remains `@local/dsh-turn-compaction`. The package is distributed outside npm.
 
-Only failed summary requests follow the actual summary route’s retry policy. The **All errors** mode can retry indefinitely. Both modes stop for a recognized upstream 100-turn conversation limit. A local count, HTTP status or error code alone does not trigger this exception.
+Only failed summary requests follow the actual summary route’s retry policy. The **All errors** mode can retry indefinitely. Both modes stop for a recognized upstream 100-turn conversation limit, and both let `IMAGE_OFFLOAD_REQUIRED` exit directly to DSH's native `compaction/summary-error` recovery so images can be offloaded instead of retrying the same request. A local count, HTTP status or error code alone does not trigger the 100-turn exception.
 
 This plugin uses DSH's native compaction and config editor. It has no credential access, model discovery or telemetry. Summarization uses the configured DSH model, adds requests and possible cost, and can lose detail. A compaction failure pauses the turn and restores unsent input in order; the native inbox may combine it with later input on resume. Local reply counts do **not** establish that an upstream limit resets. Real-relay limits and rendered GUI interactions remain unverified.
 

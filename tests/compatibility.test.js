@@ -18,7 +18,7 @@ test('宿主版本、压缩组件和兼容声明一致，未验证的版本不�
     assert.equal(manifest.peerDependencies[pkg], manifest.engines.dsh);
   }
   assert.equal(evaluatePluginCompatibility(manifest), undefined);
-  for (const version of ['0.2.1-rc.5', '0.2.2-alpha.2', '0.2.2-rc.6', '0.2.2', '0.2.3-alpha.3', '0.3.0-alpha.1', '0.3.0-rc.2']) {
+  for (const version of ['0.2.1-rc.5', '0.2.2-alpha.2', '0.2.2-rc.6', '0.2.2', '0.2.3-alpha.3', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0-rc.5']) {
     const issue = evaluatePluginCompatibility(manifest, {}, version);
     assert.equal(issue?.exempted, false, version);
     assert.equal(issue.requirements['engines.dsh'], manifest.engines.dsh);

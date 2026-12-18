@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Support DSH 0.3.0-rc.4 alongside the existing supported releases.
+- Skip inner summary retries on `IMAGE_OFFLOAD_REQUIRED` so DSH's native `compaction/summary-error` image-offload recovery runs in both retry modes.
+
 ## 0.5.5
 
 - Recognize Chinese and English 100-model-turn errors when the summary adapter returns plain text or a JSON error body. A session turn-limit code alone is not enough. Ordinary calls and the route's retry policy are unchanged.

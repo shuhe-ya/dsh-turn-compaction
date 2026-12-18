@@ -36,7 +36,7 @@ With a separate DSH installation for each release, pass the actual `@deepseek-ai
 ```sh
 npm run test:matrix -- \
   "$RUNTIMES"/0.2.2-rc.{1,2,3,4,5}/node_modules/@deepseek-ai/dsh \
-  "$RUNTIMES"/{0.2.3-alpha.4,0.3.0-rc.1}/node_modules/@deepseek-ai/dsh
+  "$RUNTIMES"/{0.2.3-alpha.4,0.3.0-rc.1,0.3.0-rc.4}/node_modules/@deepseek-ai/dsh
 ```
 
 The runner checks the exact versions listed in `engines.dsh`, creates a temporary home per run and rejects missing, duplicate or unexpected releases, failed tests and skips. It performs no downloads. Native tests exercise the installed Connection service with synthetic identities, provider metadata, Settings, ConfigEditor, Session and compaction services. Web slot checks inspect the shipped client bundles. Test actual rendered interactions in a connected browser separately.
