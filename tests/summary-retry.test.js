@@ -23,6 +23,11 @@ test('所有错误不设次数上限，含鉴权、配额、上下文和未分�
   for (const code of ['AUTH', 'QUOTA', 'CONTEXT_WINDOW_EXCEEDED', 'PI_AI_ERROR', 'ABORTED']) {
     assert.equal(retryDelay(always, { code }, 1500, midpoint), 400);
   }
+  assert.equal(retryDelay(always, { code: 'IMAGE_OFFLOAD_REQUIRED', offloadImages: 2 }, 0, midpoint), undefined);
+  assert.equal(
+    retryDelay({ ...normal, retryableCodes: ['IMAGE_OFFLOAD_REQUIRED'] }, { code: 'IMAGE_OFFLOAD_REQUIRED', offloadImages: 2 }, 0, midpoint),
+    undefined,
+  );
 });
 
 test('官方等待参数包含对称抖动、单次上限和两种模式的 Retry-After 边界', () => {

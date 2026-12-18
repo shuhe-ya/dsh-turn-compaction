@@ -76,7 +76,10 @@ function limitClause(clause) {
 
 // The Host exposes the resolved policy, but its executor belongs to an open
 // agent step. Summary calls run before that step and have their own budget.
+// Surface repairs like IMAGE_OFFLOAD_REQUIRED must exit to compaction/summary-error
+// so the input can be rewritten instead of retrying an identical oversized request.
 export function retryDelay(policy, failure, retries, random = Math.random) {
+  if (failure?.code === 'IMAGE_OFFLOAD_REQUIRED') return;
   if (policy?.mode === 'normal') {
     if (retries >= policy.maxRetries || !policy.retryableCodes.includes(failure.code)) return;
   } else if (policy?.mode !== 'always') return;

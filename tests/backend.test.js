@@ -30,7 +30,7 @@ async function fixture(t, { config = {}, policy, stream }) {
   });
   const agent = { session, options: { provider: 'fallback', model: 'default' } };
   const summarize = () => local.compaction.summarize({ messages: [] }, agent, AbortSignal.timeout(3000));
-  return { root, fiber, session, summarize, calls };
+  return { root, local, agent, fiber, session, summarize, calls };
 }
 
 function* success() {
@@ -164,4 +164,43 @@ test('没有注册摘要渠道时仍保留原生中间件处理机会，不借�
   });
   assert.equal((await f.summarize()).summary[0].text, 'confirmed');
   assert.equal(f.calls.length, 0);
+});
+
+test('IMAGE_OFFLOAD_REQUIRED 在所有错误重试模式下直接交给 compaction/summary-error 恢复，不死循环', options, async t => {
+  const f = await fixture(t, {
+    policy: () => ({ mode: 'always', backoff }),
+    async *stream(request, attempt) {
+      if (attempt === 1) {
+        yield {
+          type: 'finish',
+          reason: {
+            kind: 'error',
+            failure: { code: 'IMAGE_OFFLOAD_REQUIRED', message: 'too many images', offloadImages: 2 },
+          },
+        };
+        return;
+      }
+      yield* success();
+    },
+  });
+  const { createUserMessage, createAssistantMessage } = await import('@deepseek-ai/dsh-llm');
+  f.session.append('turn/start', { turn: 1 });
+  f.session.append('step/start', { turn: 1, step: 1 });
+  const u = f.session.append('user/message', createUserMessage({
+    source: { kind: 'user' }, content: [{ type: 'text', text: 'x'.repeat(2000) }],
+  }), { surfaceOp: 'append' });
+  const a = f.session.append('assistant/message', {
+    turn: 1, step: 1, stream: [],
+    message: createAssistantMessage({ content: [{ type: 'text', text: 'y'.repeat(2000) }], source: { provider: 'conversation', model: 'chat' } }),
+  }, { surfaceOp: 'append' });
+  f.session.append('step/end', { turn: 1, step: 1 });
+  const recoveries = [];
+  f.root.on('compaction/summary-error', payload => {
+    recoveries.push({ code: payload.error.code, offloadImages: payload.error.failure?.offloadImages });
+    return true;
+  });
+  const result = await f.local.compaction.compactRegion(u.seq, a.seq, f.agent, AbortSignal.timeout(3000));
+  assert.ok(result.compactionId);
+  assert.deepEqual(recoveries, [{ code: 'IMAGE_OFFLOAD_REQUIRED', offloadImages: 2 }]);
+  assert.equal(f.calls.length, 2);
 });
